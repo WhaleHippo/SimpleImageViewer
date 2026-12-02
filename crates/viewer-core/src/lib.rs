@@ -3,8 +3,7 @@
 //! Images are read only. Animations and multipage images display their first frame.
 //! Every codec is compiled into the executable; no external image codec DLL is used.
 
-use image::{DynamicImage, ImageDecoder, ImageEncoder, ImageReader, Limits};
-use serde::Serialize;
+use image::{DynamicImage, ImageDecoder, ImageReader, Limits};
 use std::{
     cmp::Ordering,
     fs::{self, File},
@@ -58,13 +57,13 @@ pub fn is_supported(path: &Path) -> bool {
         })
 }
 
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImageEntry {
     pub path: String,
     pub name: String,
 }
 
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gallery {
     pub directory: String,
     pub files: Vec<ImageEntry>,
@@ -172,10 +171,19 @@ fn natural_cmp(left: &str, right: &str) -> Ordering {
         .then_with(|| left.cmp(right))
 }
 
-/// Decode the first frame and return a display-ready PNG, applying EXIF orientation.
+/// A display-ready image with tightly packed, row-major RGBA8 pixels.
+/// Alpha is straight (not premultiplied). Dimensions include EXIF orientation.
+#[derive(Debug, PartialEq, Eq)]
+pub struct DecodedImage {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+}
+
+/// Decode the first frame into RGBA8 pixels, applying EXIF orientation.
 /// The byte, pixel, and dimension checks happen before allocating decoded pixels.
 /// Decoder intermediate-memory limits are best effort, not a global process memory cap.
-pub fn decode_image(path: &Path) -> Result<Vec<u8>, ViewerError> {
+pub fn decode_image(path: &Path) -> Result<DecodedImage, ViewerError> {
     if !is_supported(path) {
         return Err(ViewerError::UnsupportedExtension(
             path.display().to_string(),
@@ -217,19 +225,11 @@ pub fn decode_image(path: &Path) -> Result<Vec<u8>, ViewerError> {
     let mut decoded = DynamicImage::from_decoder(decoder)?;
     decoded.apply_orientation(orientation);
     let rgba = decoded.into_rgba8();
-    let mut bytes = Vec::new();
-    image::codecs::png::PngEncoder::new_with_quality(
-        &mut bytes,
-        image::codecs::png::CompressionType::Fast,
-        image::codecs::png::FilterType::Adaptive,
-    )
-    .write_image(
-        rgba.as_raw(),
-        rgba.width(),
-        rgba.height(),
-        image::ExtendedColorType::Rgba8,
-    )?;
-    Ok(bytes)
+    Ok(DecodedImage {
+        width: rgba.width(),
+        height: rgba.height(),
+        pixels: rgba.into_raw(),
+    })
 }
 
 #[cfg(test)]

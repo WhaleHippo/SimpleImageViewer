@@ -29,7 +29,7 @@ fn write_format(path: &Path, format: ImageFormat) {
 }
 
 #[test]
-fn common_formats_and_aliases_decode_to_png() {
+fn common_formats_and_aliases_decode_to_rgba8() {
     let directory = tempdir().unwrap();
     let formats = [
         ("jpg", ImageFormat::Jpeg),
@@ -50,10 +50,13 @@ fn common_formats_and_aliases_decode_to_png() {
     for (extension, format) in formats {
         let path = directory.path().join(format!("한글 이름.{extension}"));
         write_format(&path, format);
-        let png = decode_image(&path).unwrap_or_else(|error| panic!("{extension}: {error}"));
-        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
-        let decoded = image::load_from_memory(&png).unwrap();
-        assert_eq!((decoded.width(), decoded.height()), (4, 3), "{extension}");
+        let decoded = decode_image(&path).unwrap_or_else(|error| panic!("{extension}: {error}"));
+        assert_eq!((decoded.width, decoded.height), (4, 3), "{extension}");
+        assert_eq!(decoded.pixels.len(), 4 * 3 * 4, "{extension}");
+        assert!(
+            decoded.pixels.chunks_exact(4).all(|pixel| pixel[3] == 255),
+            "{extension}"
+        );
     }
 }
 
@@ -70,9 +73,9 @@ fn netpbm_variants_are_decoded() {
     for (extension, bytes) in images {
         let path = directory.path().join(format!("image.{extension}"));
         fs::write(&path, bytes).unwrap();
-        let png = decode_image(&path).unwrap_or_else(|error| panic!("{extension}: {error}"));
-        let decoded = image::load_from_memory(&png).unwrap();
-        assert_eq!((decoded.width(), decoded.height()), (2, 1));
+        let decoded = decode_image(&path).unwrap_or_else(|error| panic!("{extension}: {error}"));
+        assert_eq!((decoded.width, decoded.height), (2, 1));
+        assert_eq!(decoded.pixels.len(), 2 * 4);
     }
 }
 
@@ -85,9 +88,9 @@ fn radiance_hdr_decodes() {
         .encode(&[Rgb([0.1, 0.2, 0.3]); 12], 4, 3)
         .unwrap();
     file.flush().unwrap();
-    let png = decode_image(&path).unwrap();
-    let decoded = image::load_from_memory(&png).unwrap();
-    assert_eq!((decoded.width(), decoded.height()), (4, 3));
+    let decoded = decode_image(&path).unwrap();
+    assert_eq!((decoded.width, decoded.height), (4, 3));
+    assert_eq!(decoded.pixels.len(), 4 * 3 * 4);
 }
 
 #[test]
@@ -111,11 +114,15 @@ fn dxt1_dds_decodes() {
     assert_eq!(bytes.len(), 128);
     bytes.extend([0x00, 0xf8, 0, 0, 0, 0, 0, 0]);
     fs::write(&path, bytes).unwrap();
-    let decoded = image::load_from_memory(&decode_image(&path).unwrap())
-        .unwrap()
-        .into_rgb8();
-    assert_eq!(decoded.dimensions(), (4, 4));
-    assert_eq!(decoded.get_pixel(0, 0).0, [255, 0, 0]);
+    let decoded = decode_image(&path).unwrap();
+    assert_eq!((decoded.width, decoded.height), (4, 4));
+    assert_eq!(decoded.pixels.len(), 4 * 4 * 4);
+    assert!(
+        decoded
+            .pixels
+            .chunks_exact(4)
+            .all(|pixel| pixel == [255, 0, 0, 255])
+    );
 }
 
 #[test]
@@ -125,6 +132,7 @@ fn exif_orientation_rotates_jpeg() {
     let mut jpeg = Cursor::new(Vec::new());
     rgb_image().write_to(&mut jpeg, ImageFormat::Jpeg).unwrap();
     let jpeg = jpeg.into_inner();
+    let unrotated = image::load_from_memory(&jpeg).unwrap().into_rgba8();
     let exif = b"Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
     let mut oriented = jpeg[..2].to_vec();
     oriented.extend([0xff, 0xe1]);
@@ -132,9 +140,20 @@ fn exif_orientation_rotates_jpeg() {
     oriented.extend(exif);
     oriented.extend(&jpeg[2..]);
     fs::write(&path, oriented).unwrap();
-    let png = decode_image(&path).unwrap();
-    let decoded = image::load_from_memory(&png).unwrap();
-    assert_eq!((decoded.width(), decoded.height()), (3, 4));
+    let decoded = decode_image(&path).unwrap();
+    assert_eq!((decoded.width, decoded.height), (3, 4));
+    assert_eq!(decoded.pixels.len(), 3 * 4 * 4);
+    // EXIF orientation 6 is a clockwise quarter-turn. Verify pixel placement,
+    // not only swapped dimensions, using the same JPEG's unrotated pixels.
+    for y in 0..decoded.height {
+        for x in 0..decoded.width {
+            let offset = ((y * decoded.width + x) * 4) as usize;
+            assert_eq!(
+                decoded.pixels[offset..offset + 4],
+                unrotated.get_pixel(y, unrotated.height() - 1 - x).0,
+            );
+        }
+    }
 }
 
 #[test]
@@ -260,8 +279,7 @@ fn alpha_is_preserved_when_decoding_uppercase_extension() {
     let path = directory.path().join("transparent.PNG");
     let source = ImageBuffer::from_fn(3, 2, |x, _| Rgba([20_u8, 40, 60, x as u8 * 100]));
     source.save_with_format(&path, ImageFormat::Png).unwrap();
-    let result = image::load_from_memory(&decode_image(&path).unwrap())
-        .unwrap()
-        .into_rgba8();
-    assert_eq!(result, source);
+    let result = decode_image(&path).unwrap();
+    assert_eq!((result.width, result.height), source.dimensions());
+    assert_eq!(result.pixels, source.into_raw());
 }

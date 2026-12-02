@@ -23,11 +23,6 @@ rustc-ice-*.txt
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 
-# Frontend and local release artifacts
-node_modules/
-dist/
+# Local release artifacts
 release/
-playwright-report/
-test-results/
-src-tauri/gen/
 .xwin-cache/

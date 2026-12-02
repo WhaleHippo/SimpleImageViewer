@@ -1,8 +1,8 @@
 //! Optional, explicit per-user registration. Never changes UserChoice/defaults.
 use std::{ffi::OsString, io};
 use winreg::{
-    enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_NONE},
     RegKey, RegValue,
+    enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_NONE},
 };
 
 const PROG_ID: &str = "SimpleImageViewer.Image";
