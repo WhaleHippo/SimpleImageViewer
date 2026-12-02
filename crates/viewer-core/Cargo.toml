@@ -1,0 +1,13 @@
+[package]
+name = "viewer-core"
+version = "0.1.0"
+edition = "2024"
+description = "Folder enumeration and statically linked image decoding for Simple Image Viewer"
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["bmp", "dds", "ff", "gif", "hdr", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp"] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"

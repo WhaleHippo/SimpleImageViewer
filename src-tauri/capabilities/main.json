@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Image viewer window: file picker, events, title and fullscreen only.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-is-fullscreen",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-set-title",
+    "dialog:allow-open"
+  ]
+}

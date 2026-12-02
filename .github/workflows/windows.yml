@@ -1,0 +1,68 @@
+name: Windows portable executable
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Check frontend and portable dependency verifier
+        run: |
+          npm run check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test scripts/check-pe-imports.test-node.mjs
+      - name: Build embedded frontend
+        run: npm run build
+      - name: Install browser for interaction tests
+        run: npx playwright install chromium
+      - name: Test frontend interactions
+        run: npm run test:e2e
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
+      - name: Test Rust
+        run: cargo test --workspace --locked --target x86_64-pc-windows-msvc
+      - name: Check Rust warnings
+        run: cargo clippy --workspace --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+      - name: Build and verify single EXE
+        shell: pwsh
+        run: ./scripts/build-windows.ps1 -SkipNpmInstall
+      - name: Native launch and second-instance smoke test
+        shell: pwsh
+        run: ./scripts/smoke-windows.ps1
+      - name: Test the actual Windows WebView2 frontend
+        run: node scripts/test-native-webview.mjs
+      - name: Upload portable executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: SimpleImageViewer-windows-x64
+          path: release/SimpleImageViewer.exe
+          if-no-files-found: error
+      - name: Upload dependency and checksum reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SimpleImageViewer-windows-x64-verification
+          path: target/portable-verification/
+          if-no-files-found: warn

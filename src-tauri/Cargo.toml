@@ -1,0 +1,19 @@
+[package]
+name = "simple-image-viewer"
+version = "0.1.0"
+description = "A portable Windows image viewer"
+edition = "2021"
+rust-version = "1.95"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+viewer-core = { path = "../crates/viewer-core" }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+windows-sys = { version = "0.61", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

@@ -1,0 +1,7 @@
+# Keep the Microsoft C runtime inside the portable executable. This applies to
+# dependencies as well as the final Rust binary; no VC++ Redistributable is needed.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
